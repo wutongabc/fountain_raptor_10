@@ -1,7 +1,7 @@
-//! Test k values from 5 to 1000 with Raptor10SysCode (RFC 5053)
+//! Test k values from 4 to 2000 with Raptor10SysCode (RFC 5053)
 //! 
-//! This script tests whether systematic encoding/decoding works for all k values
-//! in the range [5, 1000] using Raptor10 code.
+//! This script tests whether the selected encoding/decoding mode works for all k values
+//! in the range [4, 2000] using Raptor10 code.
 //!
 //! Run with: $env:RUSTFLAGS="-A warnings" ; $env:RUST_BACKTRACE=1 ; cargo run --bin test_raptor_10 --release
 
@@ -10,15 +10,17 @@ use fountain_utility::VecDataOperater;
 use fountain_raptor_10::Raptor10SysCode;
 use std::panic;
 
-/// Test a single k value with systematic encoding/decoding
-/// Test if a single k value can be successfully encoded and decoded using systematic code
+/// Change this value to switch the whole example between ordinary and systematic coding.
+const CODE_TYPE: CodeType = CodeType::Ordinary; //改这里来选择Ordinary或Systematic编码模式
+
+/// Test a single k value with the selected encoding/decoding mode.
 fn test_single_k(k: usize) -> bool {
     let symbol_size = 4; // Size of each symbol in bytes
     
     // Use catch_unwind to capture potential panics, preventing a single test failure from crashing the entire program
     let result = panic::catch_unwind(panic::AssertUnwindSafe(|| {
         // Attempt to create configuration, might panic if k is not supported
-        let config = Raptor10SysCode::new_with_default_setting(k);
+        let config = Raptor10SysCode::new_with_default_setting(k).with_code_type(CODE_TYPE);
         let params = config.get_params();
         let k_prime = params.k;
 
@@ -41,19 +43,27 @@ fn test_single_k(k: usize) -> bool {
         let mut encoder = Encoder::new_with_operator(&config, Box::new(encode_data_operater));
         let mut coded_id_to_data_id = std::collections::HashMap::new();
         
-        // Encode systematic symbols (0..k_prime)
-        for coded_id in 0..k_prime {
-            if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
-                coded_id_to_data_id.insert(coded_id, data_id);
-            }
-        }
-        
-        // Encode extra repair symbols
         let total_num = params.num_total();
         let num_repair = k_prime / 2; // 50% overhead
-        for coded_id in total_num..total_num + num_repair {
-            if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
-                coded_id_to_data_id.insert(coded_id, data_id);
+        match config.code_type() {
+            CodeType::Systematic => {
+                for coded_id in 0..k_prime {
+                    if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
+                        coded_id_to_data_id.insert(coded_id, data_id);
+                    }
+                }
+                for coded_id in total_num..total_num + num_repair {
+                    if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
+                        coded_id_to_data_id.insert(coded_id, data_id);
+                    }
+                }
+            }
+            CodeType::Ordinary => {
+                for coded_id in total_num..total_num + k_prime + num_repair {
+                    if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
+                        coded_id_to_data_id.insert(coded_id, data_id);
+                    }
+                }
             }
         }
         
@@ -73,28 +83,41 @@ fn test_single_k(k: usize) -> bool {
     // Now test decoding
     let mut decoder = Decoder::new_with_operator(&config, Box::new(VecDataOperater::new(symbol_size)));
     
-    // Try decoding with source symbols
     let mut decoded = false;
-    for coded_id in 0..k_prime {
-        if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
-            let status = decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
-            
-            if let DecodeStatus::Decoded = status {
-                decoded = true;
-                break;
+    match config.code_type() {
+        CodeType::Systematic => {
+            for coded_id in 0..k_prime {
+                if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
+                    let status =
+                        decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
+                    if let DecodeStatus::Decoded = status {
+                        decoded = true;
+                        break;
+                    }
+                }
+            }
+            if !decoded {
+                for coded_id in total_num..total_num + num_repair {
+                    if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
+                        let status = decoder
+                            .add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
+                        if let DecodeStatus::Decoded = status {
+                            decoded = true;
+                            break;
+                        }
+                    }
+                }
             }
         }
-    }
-    
-    // If not decoded, add repair symbols
-    if !decoded {
-        for coded_id in total_num..total_num + num_repair {
-            if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
-                let status = decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
-                
-                if let DecodeStatus::Decoded = status {
-                    decoded = true;
-                    break;
+        CodeType::Ordinary => {
+            for coded_id in total_num..total_num + k_prime + num_repair {
+                if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
+                    let status =
+                        decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
+                    if let DecodeStatus::Decoded = status {
+                        decoded = true;
+                        break;
+                    }
                 }
             }
         }
@@ -115,10 +138,11 @@ fn test_single_k(k: usize) -> bool {
 }
 
 fn main() {
-    println!("=== Testing K Values from 5 to 1000 with Raptor10SysCode ===\n");
+    println!("=== Testing K Values from 4 to 2000 with Raptor10SysCode ===\n");
+    println!("Code type: {:?}\n", CODE_TYPE);
     
-    // Rust Concept: Range `5..=1000` represents the interval from 5 to 1000 (inclusive).
-    // let range = 5..=1000;
+    // Rust Concept: Range `4..=2000` represents the interval from 4 to 2000 (inclusive).
+    // let range = 4..=2000;
     let range = 4..=2000;
     
     let mut solvable_k = Vec::new();
@@ -148,7 +172,7 @@ fn main() {
     
     println!("{}", "-".repeat(70));
     println!("\n=== Test Results Summary ===");
-    println!("Total k values tested: {}", 1000 - 5 + 1);
+    println!("Total k values tested: {}", 2000 - 4 + 1);
     println!("Solvable: {}", solvable_k.len());
     println!("Unsolvable: {}", unsolvable_k.len());
     

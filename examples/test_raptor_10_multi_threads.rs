@@ -25,6 +25,8 @@ use std::time::{Duration, Instant};
 const DEFAULT_START_K: usize = 4;
 const DEFAULT_END_K: usize = 2000;
 const DEFAULT_NUMBER_OF_THREADS: usize = 4;
+//改这里来选择Ordinary或Systematic编码模式
+const CODE_TYPE: CodeType = CodeType::Ordinary;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum TestStatus {
@@ -224,7 +226,7 @@ fn main() {
 
                     let k = shared_k_values[index];
                     let test_started = Instant::now();
-                    let status = match panic::catch_unwind(AssertUnwindSafe(|| test_single_k(k, CodeType::Ordinary))) {
+                    let status = match panic::catch_unwind(AssertUnwindSafe(|| test_single_k(k, CODE_TYPE))) {
                         Ok(true) => TestStatus::Solvable,
                         Ok(false) => TestStatus::Unsolvable,
                         Err(_) => TestStatus::Panicked,

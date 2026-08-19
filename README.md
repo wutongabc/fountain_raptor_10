@@ -13,9 +13,9 @@ the in-memory `VecDataOperater` used in the example below.
 
 ```toml
 [dependencies]
-fountain_raptor_10 = "1.1"
-fountain_engine = "1.2"
-fountain_utility = "1.1"
+fountain_raptor_10 = "2.0"
+fountain_engine = "2.0"
+fountain_utility = "2.0"
 ```
 
 Create a Raptor-10 systematic code scheme:
@@ -70,7 +70,7 @@ fn main() {
     }
 
     // Build an encoder from the Raptor-10 scheme and the data operator.
-    let mut encoder = Encoder::new_with_operator(code.clone(), Box::new(encode_operator));
+    let mut encoder = Encoder::new_with_operator(&code, Box::new(encode_operator));
     let mut esi_to_data_id = HashMap::new();
 
     // Encode the k systematic source symbols.
@@ -93,7 +93,7 @@ fn main() {
     // In a real protocol, send each pair `(esi, encoded_symbol)` over the channel.
     // The decoder only needs the ESI and the bytes for each received symbol.
     let mut decoder = Decoder::new_with_operator(
-        code,
+        &code,
         Box::new(VecDataOperater::new(symbol_size)),
     );
 
@@ -123,6 +123,46 @@ fn main() {
 - RFC 5053 random, degree, triple, and LT degree-set generators.
 - Examples for inspecting the RFC 5053 generator behavior and running local
   encode/decode checks.
+
+## Ordinary Code
+
+The default is systematic encoding. Select ordinary encoding with
+`CodeType::Ordinary`:
+
+```rust
+use fountain_engine::{CodeScheme, CodeType};
+use fountain_raptor_10::Raptor10SysCode;
+
+let code = Raptor10SysCode::new_with_default_setting(100)
+    .with_code_type(CodeType::Ordinary);
+let params = code.get_params();
+
+let first_ordinary_esi = params.num_total();
+```
+
+Ordinary packets are LT symbols, and their ESIs start at `params.num_total()`.
+
+### LU Cache Benchmark
+
+The LU cache is used during ordinary HDPC precoding. Run the end-to-end
+benchmark with:
+
+```bash
+cargo run --release --locked --example hdpc_cache_performance
+```
+
+Results below are from two independent benchmark executions. Each value is the
+median of 50 verified round trips with 128-byte symbols and `2 * K` packets.
+Improvement is `uncached / warm - 1`.
+
+| K | Run 1 uncached/warm precoding | Run 2 uncached/warm precoding | Precoding improvement | Total encoding improvement |
+|---:|---:|---:|---:|---:|
+| 100 | 0.143/0.130 ms | 0.141/0.131 ms | 7.6%–10.0% | 3.4%–4.1% |
+| 1000 | 1.113/1.030 ms | 1.132/1.030 ms | 8.1%–9.9% | 2.7%–3.7% |
+| 5008 | 38.805/35.743 ms | 37.414/36.300 ms | 3.1%–8.6% | 1.5%–2.6% |
+
+Across these runs, the warm cache improved precoding by 3.1%–10.0% and total
+encoding by 1.5%–4.1%. Absolute timings vary with hardware and system load.
 
 ## License
 
