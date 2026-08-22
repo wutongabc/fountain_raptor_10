@@ -1,6 +1,6 @@
 [package]
 name = "fountain_raptor_10"
-version = "1.2.1"
+version = "2.0.0"
 edition = "2024"
 authors = ["Zigeng Xu", "Shenghao Yang"]
 license = "MIT"
@@ -15,9 +15,12 @@ include = [
     "examples/test_raptor_10.rs",
     "examples/test_raptor_10_multi_threads.rs",
     "examples/raptor_10_performance.rs",
+    "examples/code_type_performance.rs",
+    "examples/hdpc_cache_performance.rs",
     "examples/degree_gen_example.rs",
     "examples/random_gen_example.rs",
     "examples/k4_message_degree_sets.rs",
+    "tests/**",
     "Cargo.toml",
     "README.md",
     "LICENSE",
@@ -25,9 +28,9 @@ include = [
 ]
 
 [dependencies]
-fountain_engine = "1.3.1"
-fountain_scheme = "1.3.0"
-fountain_utility = "1.3.0"
+fountain_engine = "2.0.1"
+fountain_scheme = "2.0.0"
+fountain_utility = "2.0.0"
 rand = "0.8.5"
 
 [[example]]
@@ -53,3 +56,11 @@ path = "examples/k4_message_degree_sets.rs"
 [[example]]
 name = "raptor_10_performance"
 path = "examples/raptor_10_performance.rs"
+
+[[example]]
+name = "code_type_performance"
+path = "examples/code_type_performance.rs"
+
+[[example]]
+name = "hdpc_cache_performance"
+path = "examples/hdpc_cache_performance.rs"

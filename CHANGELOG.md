@@ -2,6 +2,24 @@
 
 All notable changes to the published `fountain_raptor_10` crate are documented here.
 
+## [2.0.0] - Unreleased
+
+### Breaking Changes
+
+- Migrated the public Fountain stack to `fountain_engine` 2.0.1,
+  `fountain_scheme` 2.0.0, and `fountain_utility` 2.0.0.
+
+### Ordinary Code
+
+- Added ordinary encoding tests and systematic/ordinary performance comparison.
+- Added a shared HDPC LU cache with equivalence and concurrent-sharing tests.
+- Added an end-to-end LU cache benchmark with uncached, cold, and warm cases.
+
+### Performance
+
+- Two 50-run measurements improved HDPC precoding by 3.1%–10.0% and total
+  ordinary encoding by 1.5%–4.1%. See the README for benchmark details.
+
 ## [1.2.1] - 2026-06-16
 
 ### Changed

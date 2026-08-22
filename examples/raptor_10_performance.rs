@@ -11,7 +11,7 @@
 //!
 //! ## Real-symbol benchmark
 //!
-//! After the abstract harness, reports systematic-codec encode/decode wall times with
+//! After the abstract harness, reports systematic/ordinary-codec encode/decode wall times with
 //! [`VecDataOperater`](fountain_utility::VecDataOperater)
 //! at symbol sizes 128 and 1500 @ k = 5000 for **on-the-fly** and **deferred** execution
 //! ([`fountain_utility::real_symbol_benchmark`](fountain_utility::real_symbol_benchmark)).
@@ -24,7 +24,8 @@
 //! cargo run -p fountain_raptor_10 --example scheme_profile --release --features profiling -- -s 128 --operator slab 5000
 //! ```
 
-use fountain_engine::types::GF2_FIELD_POLY;
+use fountain_engine::CodeScheme;
+use fountain_engine::{types::GF2_FIELD_POLY, CodeType};
 use fountain_raptor_10::Raptor10SysCode;
 use fountain_utility::{
     OperatorFactory, RealSymbolBenchConfig, StandardRealSymbolSession, TestResult, TestStatistics,
@@ -47,6 +48,8 @@ const REAL_SYMBOL_SIZES: &[usize] = &[128, 1500];
 const REAL_SYMBOL_RUNS: usize = 5;
 const OVERHEAD_NUMERATOR: usize = 3;
 const OVERHEAD_DENOMINATOR: usize = 2;
+/// 改这一个值就能切换全文件的编码模式。
+const CODE_TYPE: CodeType = CodeType::Ordinary; // CodeType::Ordinary; // CodeType::Systematic
 
 struct ExperimentStats {
     success_rate: f64,
@@ -98,16 +101,30 @@ fn vec_operator_factory(symbol_size: usize) -> Box<dyn fountain_engine::DataOper
 
 fn print_real_symbol_benchmarks() {
     let num_coded = num_coded_vectors(REAL_SYMBOL_K);
-    let code = Raptor10SysCode::new_with_default_setting(REAL_SYMBOL_K);
+    let code = Raptor10SysCode::new_with_default_setting(REAL_SYMBOL_K).with_code_type(CODE_TYPE);
+    let source_k = REAL_SYMBOL_K;
+    let params = code.get_params();
     let session = StandardRealSymbolSession;
 
     let bench_config = |symbol_size: usize| {
-        RealSymbolBenchConfig::new(&code, REAL_SYMBOL_K, symbol_size, num_coded)
-            .with_field_pp(GF2_FIELD_POLY)
+        // RealSymbolBenchConfig::new(&code, REAL_SYMBOL_K, symbol_size, num_coded)
+        //     .with_field_pp(GF2_FIELD_POLY)
+        match CODE_TYPE {
+            CodeType::Ordinary => {
+                RealSymbolBenchConfig {
+                    source_k,
+                    symbol_size,
+                    coded_ids: (params.num_total()..params.num_total() + num_coded).collect(),
+                    field_pp: GF2_FIELD_POLY,
+                }
+            }
+            CodeType::Systematic => RealSymbolBenchConfig::new(&code, REAL_SYMBOL_K, symbol_size, num_coded)
+                .with_field_pp(GF2_FIELD_POLY),
+        }
     };
 
     print_real_symbol_benchmark_table(
-        &format!("Real-symbol benchmark (k={REAL_SYMBOL_K}, systematic codec)"),
+        &format!("Real-symbol benchmark (k={REAL_SYMBOL_K}, {CODE_TYPE:?} codec)"),
         REAL_SYMBOL_RUNS,
         REAL_SYMBOL_SIZES,
         &[("VecDataOperater", vec_operator_factory as OperatorFactory)],
@@ -130,7 +147,7 @@ fn print_real_symbol_benchmarks() {
 
 /// One on-the-fly roundtrip with message bytes via `VecDataOperater`.
 fn verify_with_data_operator(k: usize, num_coded: usize) -> Result<(), String> {
-    let code = Raptor10SysCode::new_with_default_setting(k);
+    let code = Raptor10SysCode::new_with_default_setting(k).with_code_type(CODE_TYPE);
     let result = test_code_scheme_with_data_vectors(&code, k, SYMBOL_SIZE, num_coded);
     if result.num_mismatches == 0 {
         Ok(())
@@ -170,6 +187,7 @@ fn main() -> std::io::Result<()> {
         "Runs per K: {NUM_RUNS}, coded vectors: k * {OVERHEAD_NUMERATOR}/{OVERHEAD_DENOMINATOR}"
     );
     println!("Test all K in [{K_MIN}, {K_MAX}]: {TEST_ALL_K}");
+    println!("Code type: {:?}", CODE_TYPE);
     println!("\n{header}");
     println!("{}", "-".repeat(110));
 
@@ -203,7 +221,7 @@ fn main() -> std::io::Result<()> {
         }
 
         let result = panic::catch_unwind(AssertUnwindSafe(|| {
-            let code = Raptor10SysCode::new_with_default_setting(k);
+            let code = Raptor10SysCode::new_with_default_setting(k).with_code_type(CODE_TYPE);
             test_code_scheme_multiple(NUM_RUNS, &code, k, num_coded)
         }));
 

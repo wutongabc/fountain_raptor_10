@@ -25,6 +25,8 @@ use std::time::{Duration, Instant};
 const DEFAULT_START_K: usize = 4;
 const DEFAULT_END_K: usize = 2000;
 const DEFAULT_NUMBER_OF_THREADS: usize = 4;
+//改这里来选择Ordinary或Systematic编码模式
+const CODE_TYPE: CodeType = CodeType::Ordinary;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum TestStatus {
@@ -41,10 +43,10 @@ struct WorkerResult {
     duration: Duration,
 }
 
-fn test_single_k(k: usize) -> bool {
+fn test_single_k(k: usize, code_type: CodeType) -> bool {
     let symbol_size = 4;
 
-    let config = Raptor10SysCode::new_with_default_setting(k);
+    let config = Raptor10SysCode::new_with_default_setting(k).with_code_type(code_type);
     let params = config.get_params();
     let k_prime = params.k;
 
@@ -63,17 +65,41 @@ fn test_single_k(k: usize) -> bool {
     let mut encoder = Encoder::new_with_operator(&config, Box::new(encode_operator));
     let mut coded_id_to_data_id = HashMap::new();
 
-    for coded_id in 0..k_prime {
-        if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
-            coded_id_to_data_id.insert(coded_id, data_id);
-        }
-    }
+    // for coded_id in 0..k_prime {
+    //     if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
+    //         coded_id_to_data_id.insert(coded_id, data_id);
+    //     }
+    // }
+
+    // let total_num = params.num_total();
+    // let num_repair = k_prime / 2;
+    // for coded_id in total_num..total_num + num_repair {
+    //     if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
+    //         coded_id_to_data_id.insert(coded_id, data_id);
+    //     }
+    // }
 
     let total_num = params.num_total();
     let num_repair = k_prime / 2;
-    for coded_id in total_num..total_num + num_repair {
-        if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
-            coded_id_to_data_id.insert(coded_id, data_id);
+    match config.code_type() {
+        CodeType::Systematic => {
+            for coded_id in 0..k_prime {
+                if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
+                    coded_id_to_data_id.insert(coded_id, data_id);
+                }
+            }
+            for coded_id in total_num..total_num + num_repair {
+                if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
+                    coded_id_to_data_id.insert(coded_id, data_id);
+                }
+            }
+        }
+        CodeType::Ordinary => {
+            for coded_id in total_num..total_num + k_prime + num_repair {
+                if let Some(data_id) = encoder.encode_coded_vector(coded_id) {
+                    coded_id_to_data_id.insert(coded_id, data_id);
+                }            
+            }
         }
     }
 
@@ -81,25 +107,62 @@ fn test_single_k(k: usize) -> bool {
     let mut decoder =
         Decoder::new_with_operator(&config, Box::new(VecDataOperater::new(symbol_size)));
 
+    // let mut decoded = false;
+    // for coded_id in 0..k_prime {
+    //     if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
+    //         let status = decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
+    //         if matches!(status, DecodeStatus::Decoded) {
+    //             decoded = true;
+    //             break;
+    //         }
+    //     }
+    // }
+
+    // if !decoded {
+    //     for coded_id in total_num..total_num + num_repair {
+    //         if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
+    //             let status =
+    //                 decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
+    //             if matches!(status, DecodeStatus::Decoded) {
+    //                 decoded = true;
+    //                 break;
+    //             }
+    //         }
+    //     }
+    // }
+
     let mut decoded = false;
-    for coded_id in 0..k_prime {
-        if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
-            let status = decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
-            if matches!(status, DecodeStatus::Decoded) {
-                decoded = true;
-                break;
+    match config.code_type() {
+        CodeType::Systematic => {
+            for coded_id in 0..k_prime {
+                if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
+                    let status = decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
+                    if matches!(status, DecodeStatus::Decoded) {
+                        decoded = true;
+                        break;
+                    }
+                }
+            }
+            if !decoded {
+                for coded_id in total_num..total_num + num_repair {
+                    if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
+                        let status = decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
+                        if matches!(status, DecodeStatus::Decoded) {
+                            decoded = true;
+                            break;
+                        }
+                    }
+                }
             }
         }
-    }
-
-    if !decoded {
-        for coded_id in total_num..total_num + num_repair {
-            if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
-                let status =
-                    decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
-                if matches!(status, DecodeStatus::Decoded) {
-                    decoded = true;
-                    break;
+        CodeType::Ordinary => {
+            for coded_id in total_num..total_num + k_prime + num_repair {
+                if let Some(data_id) = coded_id_to_data_id.get(&coded_id) {
+                    let status = decoder.add_coded_vector(coded_id, encoder_operator.get_vector(*data_id));
+                    if matches!(status, DecodeStatus::Decoded) {
+                        decoded = true;
+                        break;
+                    }
                 }
             }
         }
@@ -163,7 +226,7 @@ fn main() {
 
                     let k = shared_k_values[index];
                     let test_started = Instant::now();
-                    let status = match panic::catch_unwind(AssertUnwindSafe(|| test_single_k(k))) {
+                    let status = match panic::catch_unwind(AssertUnwindSafe(|| test_single_k(k, CODE_TYPE))) {
                         Ok(true) => TestStatus::Solvable,
                         Ok(false) => TestStatus::Unsolvable,
                         Err(_) => TestStatus::Panicked,
